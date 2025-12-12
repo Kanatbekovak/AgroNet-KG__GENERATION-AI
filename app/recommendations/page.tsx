@@ -5,22 +5,59 @@ import { Footer } from '@/components/footer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import { Cloud, Droplets, Wind, Sun, MapPin, Home, CheckCircle2, Clock } from 'lucide-react'
+import { Droplets, MapPin, Home, Calculator } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { WeatherWidget } from '@/components/weather-widget'
 import { DailyTasks } from '@/components/daily-tasks'
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 
+// --- График роста ---
+const sampleData = [
+  { time: '06:00', water: 20, light: 200, temp: 18 },
+  { time: '09:00', water: 25, light: 400, temp: 22 },
+  { time: '12:00', water: 30, light: 600, temp: 26 },
+  { time: '15:00', water: 28, light: 550, temp: 27 },
+  { time: '18:00', water: 22, light: 300, temp: 23 },
+  { time: '21:00', water: 18, light: 100, temp: 20 },
+]
+
+function GrowthChart() {
+  return (
+    <div className="bg-white rounded-lg shadow p-4">
+      <h2 className="text-lg font-bold mb-4">Динамика воды, света и температуры</h2>
+      <ResponsiveContainer width="100%" height={300}>
+        <LineChart data={sampleData}>
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="time" />
+          <YAxis />
+          <Tooltip />
+          <Legend />
+          <Line type="monotone" dataKey="water" stroke="#3b82f6" name="Вода (л)" />
+          <Line type="monotone" dataKey="light" stroke="#f59e0b" name="Свет (лк)" />
+          <Line type="monotone" dataKey="temp" stroke="#ef4444" name="Температура (°C)" />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+// --- Основной компонент страницы ---
 export default function RecommendationsPage() {
   const [location, setLocation] = useState<'field' | 'greenhouse' | null>(null)
   const [greenhouseTemp, setGreenhouseTemp] = useState('')
   const [yesterdayActivities, setYesterdayActivities] = useState('')
   const [showRecommendations, setShowRecommendations] = useState(false)
 
+  // Калькуляторы
+  const [area, setArea] = useState('')
+  const [waterNeed, setWaterNeed] = useState<number | null>(null)
+  const [materialLength, setMaterialLength] = useState('')
+  const [materialPrice, setMaterialPrice] = useState('')
+  const [materialCost, setMaterialCost] = useState<number | null>(null)
+
   useEffect(() => {
-    // Check if user has geolocation permission
-    const savedLocation = localStorage.getItem('farmLocation')
-    if (savedLocation) {
+    const savedLoc = localStorage.getItem('farmLocation')
+    if (savedLoc) {
       setLocation('field')
       setShowRecommendations(true)
     }
@@ -28,23 +65,17 @@ export default function RecommendationsPage() {
 
   const handleLocationSelect = (type: 'field' | 'greenhouse') => {
     setLocation(type)
-    if (type === 'field') {
-      requestGeolocation()
-    }
+    if (type === 'field') requestGeolocation()
   }
 
   const requestGeolocation = () => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          localStorage.setItem('farmLocation', JSON.stringify({
-            lat: position.coords.latitude,
-            lon: position.coords.longitude
-          }))
+        pos => {
+          localStorage.setItem('farmLocation', JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude }))
           setShowRecommendations(true)
         },
         () => {
-          // Fallback to manual input
           alert('Не удалось получить геолокацию. Используем примерные данные.')
           localStorage.setItem('farmLocation', JSON.stringify({ lat: 42.8746, lon: 74.5698 }))
           setShowRecommendations(true)
@@ -55,25 +86,33 @@ export default function RecommendationsPage() {
 
   const handleGreenhouseSubmit = () => {
     if (greenhouseTemp) {
-      localStorage.setItem('greenhouseData', JSON.stringify({
-        temperature: greenhouseTemp,
-        activities: yesterdayActivities
-      }))
+      localStorage.setItem('greenhouseData', JSON.stringify({ temperature: greenhouseTemp, activities: yesterdayActivities }))
       setShowRecommendations(true)
     }
   }
 
+  const calculateWater = () => {
+    if (!area) return
+    const result = Number(area) * 4
+    setWaterNeed(result)
+  }
+
+  const calculateMaterials = () => {
+    if (!materialLength || !materialPrice) return
+    const cost = Number(materialLength) * Number(materialPrice)
+    setMaterialCost(cost)
+  }
+
+  // --- UI: выбор локации ---
   if (!location) {
     return (
       <div className="min-h-screen flex flex-col">
         <Header />
         <main className="flex-1 py-12">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-4xl">
+          <div className="container mx-auto px-4 max-w-4xl">
             <div className="text-center mb-12">
               <h1 className="text-4xl font-bold mb-4">Умные рекомендации</h1>
-              <p className="text-lg text-muted-foreground">
-                Персонализированные задачи на основе погоды и условий вашего хозяйства
-              </p>
+              <p className="text-lg text-muted-foreground">Персонализированные задачи и калькуляторы</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -83,18 +122,10 @@ export default function RecommendationsPage() {
                     <MapPin className="w-8 h-8 text-primary" />
                   </div>
                   <CardTitle className="text-center">Открытое поле</CardTitle>
-                  <CardDescription className="text-center">
-                    Используем вашу геолокацию для получения актуальной погоды
-                  </CardDescription>
+                  <CardDescription className="text-center">Используем геолокацию</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Button 
-                    className="w-full" 
-                    size="lg"
-                    onClick={() => handleLocationSelect('field')}
-                  >
-                    Выбрать открытое поле
-                  </Button>
+                  <Button className="w-full" size="lg" onClick={() => handleLocationSelect('field')}>Выбрать</Button>
                 </CardContent>
               </Card>
 
@@ -104,19 +135,10 @@ export default function RecommendationsPage() {
                     <Home className="w-8 h-8 text-accent" />
                   </div>
                   <CardTitle className="text-center">Теплица</CardTitle>
-                  <CardDescription className="text-center">
-                    Введите температуру и вчерашние работы для точных рекомендаций
-                  </CardDescription>
+                  <CardDescription className="text-center">Введите данные</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Button 
-                    className="w-full" 
-                    size="lg"
-                    variant="outline"
-                    onClick={() => handleLocationSelect('greenhouse')}
-                  >
-                    Выбрать теплицу
-                  </Button>
+                  <Button className="w-full" size="lg" variant="outline" onClick={() => handleLocationSelect('greenhouse')}>Выбрать</Button>
                 </CardContent>
               </Card>
             </div>
@@ -127,55 +149,32 @@ export default function RecommendationsPage() {
     )
   }
 
+  // --- GREENHOUSE FORM ---
   if (location === 'greenhouse' && !showRecommendations) {
     return (
       <div className="min-h-screen flex flex-col">
         <Header />
         <main className="flex-1 py-12">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-2xl">
-            <Button variant="ghost" className="mb-6" onClick={() => setLocation(null)}>
-              ← Назад
-            </Button>
+          <div className="container mx-auto px-4 max-w-2xl">
+            <Button variant="ghost" className="mb-6" onClick={() => setLocation(null)}>← Назад</Button>
 
             <Card>
               <CardHeader>
                 <CardTitle>Условия теплицы</CardTitle>
-                <CardDescription>
-                  Введите данные для персонализированных рекомендаций
-                </CardDescription>
+                <CardDescription>Введите данные</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div>
-                  <label className="block text-sm font-medium mb-2">
-                    Текущая температура в теплице (°C)
-                  </label>
-                  <Input
-                    type="number"
-                    placeholder="Например: 22"
-                    value={greenhouseTemp}
-                    onChange={(e) => setGreenhouseTemp(e.target.value)}
-                  />
+                  <label className="block text-sm font-medium mb-2">Температура (°C)</label>
+                  <Input type="number" value={greenhouseTemp} onChange={e => setGreenhouseTemp(e.target.value)} />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium mb-2">
-                    Что делали вчера? (необязательно)
-                  </label>
-                  <Input
-                    placeholder="Например: полив, подкормка томатов"
-                    value={yesterdayActivities}
-                    onChange={(e) => setYesterdayActivities(e.target.value)}
-                  />
+                  <label className="block text-sm font-medium mb-2">Вчерашние работы</label>
+                  <Input value={yesterdayActivities} onChange={e => setYesterdayActivities(e.target.value)} />
                 </div>
 
-                <Button 
-                  className="w-full" 
-                  size="lg"
-                  onClick={handleGreenhouseSubmit}
-                  disabled={!greenhouseTemp}
-                >
-                  Получить рекомендации
-                </Button>
+                <Button className="w-full" size="lg" onClick={handleGreenhouseSubmit}>Получить рекомендации</Button>
               </CardContent>
             </Card>
           </div>
@@ -185,57 +184,46 @@ export default function RecommendationsPage() {
     )
   }
 
+  // --- MAIN PAGE WITH CALCULATORS & CHART ---
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
       <main className="flex-1 py-12">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
+        <div className="container mx-auto px-4 max-w-6xl">
           <div className="flex justify-between items-center mb-8">
             <div>
-              <h1 className="text-4xl font-bold mb-2">Рекомендации на сегодня</h1>
-              <p className="text-muted-foreground">
-                {location === 'field' ? 'Открытое поле' : 'Теплица'}
-              </p>
+              <h1 className="text-4xl font-bold mb-2">Рекомендации и калькуляторы</h1>
             </div>
-            <Button variant="outline" onClick={() => {
-              setLocation(null)
-              setShowRecommendations(false)
-            }}>
-              Изменить условия
-            </Button>
+            <Button variant="outline" onClick={() => { setLocation(null); setShowRecommendations(false) }}>Изменить</Button>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
             <WeatherWidget locationType={location} />
-            
+            <GrowthChart />
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Droplets className="w-5 h-5 text-primary" />
-                  Влажность почвы
-                </CardTitle>
+                <CardTitle className="flex items-center gap-2"><Droplets className="w-5 h-5 text-primary" />Калькулятор полива</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold mb-2">68%</div>
-                <p className="text-sm text-muted-foreground mb-4">Оптимальный уровень</p>
-                <div className="w-full bg-muted rounded-full h-2">
-                  <div className="bg-primary h-2 rounded-full" style={{ width: '68%' }} />
-                </div>
+              <CardContent className="space-y-4">
+                <Input placeholder="Площадь участка (м²)" value={area} onChange={e => setArea(e.target.value)} />
+                <Button className="w-full" onClick={calculateWater}>Рассчитать воду</Button>
+                {waterNeed !== null && (
+                  <p className="text-lg font-medium">Нужно примерно: <b>{waterNeed} л</b></p>
+                )}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Sun className="w-5 h-5 text-accent" />
-                  Световой день
-                </CardTitle>
+                <CardTitle className="flex items-center gap-2"><Calculator className="w-5 h-5 text-accent" />Расчет материалов</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold mb-2">14 ч 23 мин</div>
-                <p className="text-sm text-muted-foreground">
-                  Восход: 06:12 • Закат: 20:35
-                </p>
+              <CardContent className="space-y-4">
+                <Input placeholder="Длина (м)" value={materialLength} onChange={e => setMaterialLength(e.target.value)} />
+                <Input placeholder="Цена за метр (сом)" value={materialPrice} onChange={e => setMaterialPrice(e.target.value)} />
+                <Button className="w-full" onClick={calculateMaterials}>Рассчитать стоимость</Button>
+                {materialCost !== null && (
+                  <p className="text-lg font-medium">Итого: <b>{materialCost} сом</b></p>
+                )}
               </CardContent>
             </Card>
           </div>
